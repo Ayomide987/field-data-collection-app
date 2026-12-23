@@ -1,0 +1,6 @@
+node_modules/
+*.log
+.DS_Store
+# Exported sightings may contain locations — never commit real exports.
+*.geojson
+sightings*.csv

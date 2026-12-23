@@ -1,0 +1,1 @@
+{"description":"Lab project: offline-first wildlife sighting recorder (PWA) with idempotent sync, Darwin Core export and sensitive-species coordinate generalisation. Zero dependencies.","engines":{"node":">=18"},"name":"field-data-collection-app","private":true,"scripts":{"start":"node server.js","test":"node test/run-tests.js"},"version":"1.0.0"}

@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#14532d">
+<meta name="description" content="Offline-first wildlife sighting records for low-connectivity field work. Lab project by Ayomide Titus Alonge.">
+<title>Field Data — Wildlife Sighting Recorder</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="app-header">
+  <div>
+    <h1>🌿 Field Data</h1>
+    <p class="subtitle">Wildlife sighting recorder · offline-first lab app</p>
+  </div>
+  <div class="header-status">
+    <span id="netStatus" class="badge">checking…</span>
+    <span id="pendingBadge" class="badge badge-pending" hidden></span>
+  </div>
+</header>
+
+<main>
+  <!-- ---------------------------------------------------------- capture -->
+  <section class="card" aria-labelledby="captureHeading">
+    <h2 id="captureHeading">Record a sighting</h2>
+    <form id="recordForm" novalidate>
+      <input type="hidden" id="editingId">
+      <label>Species *
+        <input id="species" list="speciesList" autocomplete="off"
+               placeholder="Start typing, or enter any species name" required>
+        <datalist id="speciesList"></datalist>
+        <small id="sensitiveNote" class="sensitive-note" hidden>
+          ⚠ Sensitive species: exact coordinates stay private and are
+          generalised in exports and the sharing view.
+        </small>
+        <small class="error" data-error-for="species"></small>
+      </label>
+
+      <div class="grid-2">
+        <label>Count *
+          <input id="count" type="number" min="1" max="10000" step="1" value="1" required>
+          <small class="error" data-error-for="count"></small>
+        </label>
+        <label>Confidence
+          <select id="confidence">
+            <option value="confirmed">Confirmed</option>
+            <option value="probable" selected>Probable</option>
+            <option value="possible">Possible</option>
+          </select>
+        </label>
+        <label>Behaviour
+          <select id="behaviour"></select>
+        </label>
+        <label>Habitat
+          <select id="habitat"></select>
+        </label>
+      </div>
+
+      <fieldset>
+        <legend>Location *</legend>
+        <div class="grid-2">
+          <label>Latitude
+            <input id="latitude" type="number" step="any" min="-90" max="90" placeholder="e.g. 5.42" required>
+            <small class="error" data-error-for="latitude"></small>
+          </label>
+          <label>Longitude
+            <input id="longitude" type="number" step="any" min="-180" max="180" placeholder="e.g. 8.55" required>
+            <small class="error" data-error-for="longitude"></small>
+          </label>
+        </div>
+        <div class="row">
+          <button type="button" id="gpsBtn" class="btn btn-secondary">📍 Use device GPS</button>
+          <span id="gpsStatus" class="muted" role="status"></span>
+        </div>
+        <label>GPS accuracy (metres, optional)
+          <input id="accuracyM" type="number" min="0" step="any" placeholder="filled by GPS">
+          <small class="error" data-error-for="accuracyM"></small>
+        </label>
+      </fieldset>
+
+      <div class="grid-2">
+        <label>Date &amp; time *
+          <input id="timestamp" type="datetime-local" required>
+          <small class="error" data-error-for="timestamp"></small>
+        </label>
+        <label>Observer *
+          <input id="observer" autocomplete="name" placeholder="Your name" required>
+          <small class="error" data-error-for="observer"></small>
+        </label>
+      </div>
+
+      <label>Photo filename (reference only — no upload)
+        <input id="photoRef" placeholder="e.g. IMG_2041.jpg">
+        <small class="error" data-error-for="photoRef"></small>
+      </label>
+      <label>Notes
+        <textarea id="notes" rows="3" maxlength="2000" placeholder="Age/sex, group composition, threats seen…"></textarea>
+        <small class="error" data-error-for="notes"></small>
+      </label>
+
+      <div id="formWarnings" class="warnings" role="status"></div>
+      <div class="row">
+        <button type="submit" class="btn btn-primary" id="saveBtn">Save record (works offline)</button>
+        <button type="button" class="btn" id="cancelEditBtn" hidden>Cancel edit</button>
+      </div>
+    </form>
+  </section>
+
+  <!-- ------------------------------------------------------------- sync -->
+  <section class="card" aria-labelledby="syncHeading">
+    <h2 id="syncHeading">Sync</h2>
+    <p class="muted">Records are stored on this device first. When you have
+      connectivity, sync uploads the queue in batches with idempotency keys,
+      so a dropped connection never creates duplicates. The bundled mock
+      server (<code>node server.js</code>) implements the same contract a
+      real backend would.</p>
+    <label>Sync endpoint
+      <input id="endpoint" value="/api/sync">
+    </label>
+    <div class="row">
+      <button type="button" class="btn btn-primary" id="syncBtn">Sync now</button>
+      <button type="button" class="btn" id="demoBtn">Load synthetic demo records</button>
+      <span id="syncStatus" class="muted" role="status"></span>
+    </div>
+    <p class="muted small">Demo records are invented and labelled synthetic —
+      they are not real survey data.</p>
+  </section>
+
+  <!-- ------------------------------------------------------------ stats -->
+  <section class="card" aria-labelledby="statsHeading">
+    <h2 id="statsHeading">Overview</h2>
+    <div id="stats" class="stats-grid"></div>
+    <div id="perSpecies" class="muted small"></div>
+  </section>
+
+  <!-- -------------------------------------------------------------- map -->
+  <section class="card" aria-labelledby="mapHeading">
+    <h2 id="mapHeading">Map (offline scatter)</h2>
+    <p class="muted small">No map tiles: tiles need connectivity and would
+      break the offline promise. Points are plotted by coordinate with an
+      auto-fitted bounding box. <span class="dot dot-sensitive"></span>
+      sensitive species are plotted at generalised positions.</p>
+    <canvas id="mapCanvas" width="720" height="420" role="img"
+            aria-label="Scatter plot of sighting locations"></canvas>
+    <label class="toggle">
+      <input type="checkbox" id="exactToggle">
+      Private view: show exact coordinates (including sensitive species)
+    </label>
+    <p id="exactWarning" class="warnings" hidden>
+      ⚠ Exact locations of sensitive species can enable poaching if shared.
+      Do not screenshot or export this view. Exports always generalise
+      sensitive coordinates.
+    </p>
+  </section>
+
+  <!-- ----------------------------------------------------------- records -->
+  <section class="card" aria-labelledby="recordsHeading">
+    <h2 id="recordsHeading">Records</h2>
+    <div class="grid-2">
+      <label>Search
+        <input id="filterQuery" placeholder="species, observer, notes…">
+      </label>
+      <label>Status
+        <select id="filterStatus">
+          <option value="">All</option>
+          <option value="pending">Pending sync</option>
+          <option value="synced">Synced</option>
+        </select>
+      </label>
+      <label>From date
+        <input id="filterFrom" type="date">
+      </label>
+      <label>To date
+        <input id="filterTo" type="date">
+      </label>
+    </div>
+    <div class="row">
+      <button type="button" class="btn" id="exportCsvBtn">Export CSV (Darwin Core)</button>
+      <button type="button" class="btn" id="exportGeoBtn">Export GeoJSON</button>
+      <span class="muted small">Exports generalise sensitive-species coordinates to a 0.1° grid.</span>
+    </div>
+    <ul id="recordList" class="record-list"></ul>
+    <div id="recordDetail" class="detail" hidden></div>
+  </section>
+</main>
+
+<footer class="muted small">
+  Lab project by Ayomide Titus Alonge, Ibadan, Nigeria. Synthetic demo data
+  only — no real survey records. Sensitive-species locations are generalised
+  before sharing, following standard conservation data practice.
+</footer>
+
+<script src="src/core.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
